@@ -1,0 +1,107 @@
+=====================================================
+  WII REVIVAL - portal para la Wii, con Wii FlashCade incluido
+=====================================================
+  /                 Portal Wii Revival (buscador, accesos, consejos)
+  /compatibilidad   Consejos para el Canal Internet
+  /buscar?q=...     Busca en FrogFind (sitio HTTP hecho para navegadores viejos)
+  /flashcade/       Wii FlashCade (todo lo que se explica abajo)
+  /correo           Correo Gmail para la Wii (leer, responder, escribir, eliminar)
+  /salud            Estado en JSON (para revisar que el servidor vive)
+
+  CORREO GMAIL - configuración (una sola vez)
+   1. En tu cuenta de Google activa la Verificación en 2 pasos.
+   2. Entra a myaccount.google.com/apppasswords, crea una contraseña de
+      aplicación llamada "Wii" y copia las 16 letras.
+   3. En tu hosting agrega estas variables de entorno:
+        GMAIL_USUARIO    tu correo (ejemplo@gmail.com)
+        GMAIL_CLAVE_APP  las 16 letras de la contraseña de aplicación
+        CORREO_PIN       la clave para entrar desde la Wii
+        ZONA_HORARIA     -6 (hora de México; opcional)
+   4. Reinicia el servidor. En la Wii: Inicio > Correo Gmail.
+   SEGURIDAD: la Wii no puede usar HTTPS, así que la clave CORREO_PIN viaja
+   sin cifrar. Usa una clave que no uses en ningún otro lado. Tu contraseña
+   real de Google nunca se usa: si algo pasa, borra la contraseña de
+   aplicación en myaccount.google.com/apppasswords y queda anulada.
+   Tras 5 claves incorrectas, el acceso se bloquea 10 minutos.
+
+  Todo corre en un solo programa (main.py -> servidor.py), sin Flask ni
+  dependencias raras: solo Python 3 y, opcional, Pillow.
+  Para usar solo FlashCade en "/" (sin portal): variable de entorno PORTAL=0.
+
+=====================================================
+  WII FLASHCADE - Tienda de juegos Flash para la Wii
+  Catálogo: Internet Archive (softwarelibrary_flash_games)
+=====================================================
+
+CÓMO FUNCIONA
+  El servidor descarga la lista de juegos de la colección de Internet Archive
+  y la muestra con un estilo de tienda de la Wii (blanco y azul claro, botones
+  redondeados). La página no usa JavaScript, así que el Opera de la Wii la abre
+  sin problemas.
+  La Wii nunca se conecta directo a archive.org: el servidor baja las miniaturas
+  y los .swf y se los pasa. Así no hay redirecciones ni archivos pesados de
+  más (las miniaturas se reducen si está instalado Pillow).
+
+COMPATIBILIDAD CON LA WII
+  El Flash de la Wii solo llega hasta Flash 8 (ActionScript 2). Muchos juegos
+  de la colección son más nuevos (AS3) y no van a funcionar.
+  - El servidor revisa poco a poco cada juego (empieza por los más populares)
+    y lee la versión de Flash con solo los primeros bytes del archivo.
+  - "Solo Wii: Sí" (botón en la lista, activado por defecto) muestra solo
+    juegos que la Wii puede correr Y que no necesitan mucha memoria:
+      * Flash 8 o anterior
+      * SWF de 4 MB o menos (LIGERO_MB en servidor.py)
+      * escenario de 1024 px o menos (PANTALLA_MAX)
+    Los juegos aún no revisados se filtran por el peso que reporta archive.org.
+  - Los compatibles salen con "Wii OK"; los que no, con "Flash 9/10/...".
+  - La página /estado muestra cuántos lleva revisados.
+  Revisar toda la colección tarda varias horas (va despacio a propósito para
+  no saturar archive.org). El avance se guarda en la carpeta cache/.
+
+EN RENDER
+  Language: Python 3   Build: pip install -r requirements.txt
+  Start: python servidor.py   Instance type: Free
+
+EN REPLIT
+  1. Crea un Repl de Python y sube TODO el contenido de esta carpeta
+     (incluido el archivo oculto .replit).
+  2. Pulsa Run. La primera vez tarda unos segundos en bajar el catálogo.
+  3. Para dejarlo publicado usa Deploy. Lo mejor es "Reserved VM": así el
+     servidor sigue prendido y no pierde lo que ya revisó. Con "Autoscale" se
+     apaga cuando nadie entra y empieza a revisar desde cero.
+
+EN TU PC (RECOMENDADO: gratis, sin registro y por HTTP, que es lo que abre la Wii)
+  1. Instala Python 3 (en Windows marca "Add Python to PATH").
+  2. Doble clic en iniciar.bat
+  3. Escribe en la Wii la dirección que aparece (http://192.168.x.x:8080).
+  Para que arranque solo y oculto cada vez que prendes la PC:
+     clic derecho en windows\instalar_en_windows.bat > Ejecutar como administrador
+  (abre el Firewall y lo agrega al inicio). Para quitarlo: windows\quitar_de_windows.bat
+  Los mensajes del servidor quedan en cache\servidor.log.
+  Consejo: en tu módem/router asigna una IP fija a la PC para que la
+  dirección de la Wii no cambie.
+
+PERSONALIZAR (al inicio de servidor.py)
+  SOLO_WII        True = solo la Wii puede abrir la página.
+  POR_PAGINA      juegos por página (de 2 en 2).
+  ESCANEO_FONDO   False = no revisar en segundo plano (solo al abrir un juego).
+  CACHE_SWF_MB    espacio máximo para guardar juegos descargados.
+  MAX_SWF_MB      tamaño máximo de un juego.
+  LIGERO_MB       límite de "juego ligero" para el filtro Solo Wii (4 MB).
+
+  Las imágenes del diseño están en estatico/. Para cambiar colores o tamaños
+  edita herramientas/generar_imagenes.py y ejecútalo (necesita Pillow).
+
+MÚSICA DE FONDO (solo en el inicio)
+  estatico/musica.swf trae un tema original en bucle, estilo bossa tranquila.
+  El botón "Música: Sí/No" del inicio la apaga o la prende (se recuerda).
+  Para usar otra canción tuya (un MP3 que tengas derecho a usar):
+      python herramientas/mp3_a_swf.py mi_cancion.mp3
+  Eso reemplaza estatico/musica.swf. Para la Wii conviene mono, 22050 Hz,
+  64 kbps y menos de 1 MB:
+      ffmpeg -i original.mp3 -ac 1 -ar 22050 -b:a 64k mi_cancion.mp3
+  También va incluido musica_original.mp3 por si lo quieres en otro lado.
+
+CRÉDITOS
+  Los juegos y sus datos son de Internet Archive y de sus autores originales.
+  Este proyecto es para uso personal.

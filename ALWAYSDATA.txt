@@ -1,0 +1,43 @@
+=====================================================
+  WII REVIVAL (con WII FLASHCADE) EN ALWAYSDATA (gratis, sin tarjeta, por HTTP)
+=====================================================
+1) Crea tu cuenta gratis en alwaysdata.com (plan "Free", sin tarjeta).
+   El nombre de tu cuenta será parte de la dirección: TUCUENTA.alwaysdata.net
+
+2) Activa el acceso SSH:
+   Panel > Acceso remoto > SSH > edita el usuario > marca
+   "Habilitar el inicio de sesión por contraseña" y pon una contraseña.
+
+3) Entra por SSH (desde Windows: abre "Terminal" o "PowerShell"):
+      ssh TUCUENTA@ssh-TUCUENTA.alwaysdata.net
+   y pega estos comandos:
+      git clone https://github.com/tabletaselfix28-cell/Wii-FlashCade.git wiiflashcade
+      python3 -m pip install --user pillow
+   (Si servidor.py quedó dentro de una carpeta del repo, entra a ella en el paso 4.)
+
+4) Crea el sitio:  Panel > Web > Sitios > Agregar un sitio
+      Dirección:          TUCUENTA.alwaysdata.net
+      Tipo:               Programa del usuario  (User program)
+      Comando:            python3 main.py
+      Directorio de trabajo:  /home/TUCUENTA/wiiflashcade
+      Variables de entorno:   CACHE_SWF_MB=50
+                              GMAIL_USUARIO=tucorreo@gmail.com
+                              GMAIL_CLAVE_APP=las 16 letras (ver LEEME.txt)
+                              CORREO_PIN=tu clave para la Wii
+                              ZONA_HORARIA=-6
+   En la pestaña SSL deja DESACTIVADO "Forzar HTTPS"
+   (así la Wii puede entrar por http://).
+
+5) En la Wii abre:   http://TUCUENTA.alwaysdata.net   (FlashCade: /flashcade/)
+
+ACTUALIZAR después de cambiar el repo en GitHub:
+   ssh ...  y luego:   cd wiiflashcade && git pull
+   Panel > Web > Sitios > botón "Reiniciar" del sitio.
+
+NOTAS
+ - El plan gratis tiene poco disco; CACHE_SWF_MB=50 limita los juegos
+   guardados a 50 MB (se borran los más viejos solos).
+ - El servidor usa la IP y el PUERTO que alwaysdata le asigna
+   (variables IP y PORT), no hay que configurar nada más.
+ - Mensajes y errores: Panel > Registros, o el archivo
+   ~/admin/logs/sites/ por SSH.
