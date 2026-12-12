@@ -32,3 +32,12 @@ alter table public.mailmii_cuentas enable row level security;
 
 Nota: el plan gratis de Supabase pausa proyectos sin uso durante 1 semana;
 si MailMii dice que no se pudo conectar, reanuda el proyecto desde su panel.
+
+ALTERNATIVA SI LAS VARIABLES DE ENTORNO NO LLEGAN
+ En la carpeta del programa (junto a main.py) crea el archivo mailmii.env
+ (hay un modelo en mailmii.env.ejemplo) con estas lineas, sin comillas:
+     SUPABASE_URL=https://xxxx.supabase.co
+     SUPABASE_KEY=sb_secret_xxxxxxxx
+     MAILMII_SECRETO=una frase larga al azar
+ Se lee solo, sin reiniciar. Ya esta en .gitignore: no se sube a GitHub.
+ MailMii ya no necesita instalar ningun paquete extra.

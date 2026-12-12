@@ -37,14 +37,6 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
-_error_cripto = ""
-try:
-    from cryptography.fernet import Fernet, InvalidToken
-except Exception as _e:                 # se avisa en la página de configuración
-    _error_cripto = "%s: %s" % (_e.__class__.__name__, _e)
-    Fernet = None
-    InvalidToken = Exception
-
 IMAP_HOST, SMTP_HOST = "imap.gmail.com", "smtp.gmail.com"
 POR_PAGINA = 8
 MAX_CUENTAS_WII = 6
@@ -64,21 +56,57 @@ def configurar(pagina, boton, esc, recortar, carpeta_cache):
     _ui.update(pagina=pagina, boton=boton, esc=esc, recortar=recortar, cache=carpeta_cache)
 
 
+_cfg_archivo = {}
+_cfg_leido = [0, 0]
+
+
+def _archivo_cfg():
+    """Lee mailmii.env (CLAVE=valor por línea) junto al programa. Se relee si cambia."""
+    ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mailmii.env")
+    try:
+        mt = os.path.getmtime(ruta)
+    except OSError:
+        _cfg_archivo.clear()
+        return False
+    if mt != _cfg_leido[0]:
+        _cfg_archivo.clear()
+        try:
+            with open(ruta, "r", encoding="utf-8-sig") as f:
+                for linea in f:
+                    linea = linea.strip()
+                    if not linea or linea.startswith("#") or "=" not in linea:
+                        continue
+                    k, v = linea.split("=", 1)
+                    _cfg_archivo[k.strip()] = v.strip().strip('"').strip("'")
+        except OSError:
+            pass
+        _cfg_leido[0] = mt
+    return True
+
+
+def cfg(nombre, defecto=""):
+    """Variable de entorno; si no llega, el archivo mailmii.env."""
+    v = os.environ.get(nombre, "").strip().strip('"').strip("'")
+    if not v and _archivo_cfg():
+        v = _cfg_archivo.get(nombre, "")
+    return v or defecto
+
+
 def sb_url():
-    return os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+    return cfg("SUPABASE_URL").rstrip("/")
 
 
 def sb_clave():
-    return os.environ.get("SUPABASE_KEY", "").strip()
+    return cfg("SUPABASE_KEY")
 
 
 def tabla():
-    t = os.environ.get("MAILMII_TABLA", "mailmii_cuentas").strip()
+    t = cfg("MAILMII_TABLA", "mailmii_cuentas")
     return t if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", t) else "mailmii_cuentas"
 
 
 def secreto_base():
-    return os.environ.get("MAILMII_SECRETO", "").strip()
+    return cfg("MAILMII_SECRETO")
 
 
 def faltantes():
@@ -89,14 +117,12 @@ def faltantes():
         f.append("SUPABASE_KEY")
     if len(secreto_base()) < 16:
         f.append("MAILMII_SECRETO (m&iacute;nimo 16 caracteres)")
-    if Fernet is None:
-        f.append("el paquete <b>cryptography</b> (pip install cryptography)")
     return f
 
 
 def zona():
     try:
-        return timezone(timedelta(hours=float(os.environ.get("ZONA_HORARIA", "-6"))))
+        return timezone(timedelta(hours=float(cfg("ZONA_HORARIA", "-6"))))
     except ValueError:
         return timezone(timedelta(hours=-6))
 
@@ -110,19 +136,39 @@ def _clave_hmac():
     return hashlib.sha256(b"mailmii-hmac|" + secreto_base().encode("utf-8")).digest()
 
 
-def _fernet():
-    k = hashlib.sha256(b"mailmii-fernet|" + secreto_base().encode("utf-8")).digest()
-    return Fernet(base64.urlsafe_b64encode(k))
+def _claves_cifrado():
+    base = secreto_base().encode("utf-8")
+    return (hashlib.sha256(b"mailmii-enc|" + base).digest(), hashlib.sha256(b"mailmii-mac|" + base).digest())
+
+
+def _flujo(clave, nonce, largo):
+    salida, n = b"", 0
+    while len(salida) < largo:
+        salida += hmac.new(clave, nonce + n.to_bytes(8, "big"), hashlib.sha256).digest()
+        n += 1
+    return salida[:largo]
 
 
 def cifrar(texto):
-    return _fernet().encrypt(texto.encode("utf-8")).decode("ascii")
+    ke, km = _claves_cifrado()
+    datos = texto.encode("utf-8")
+    nonce = secrets.token_bytes(16)
+    cifrado = bytes(a ^ b for a, b in zip(datos, _flujo(ke, nonce, len(datos))))
+    etiqueta = hmac.new(km, nonce + cifrado, hashlib.sha256).digest()
+    return "v2:" + base64.urlsafe_b64encode(nonce + cifrado + etiqueta).decode("ascii")
 
 
 def descifrar(texto):
     try:
-        return _fernet().decrypt(texto.encode("ascii")).decode("utf-8")
-    except (InvalidToken, ValueError, TypeError):
+        if not texto.startswith("v2:"):
+            raise ValueError
+        crudo = base64.urlsafe_b64decode(texto[3:].encode("ascii"))
+        nonce, cifrado, etiqueta = crudo[:16], crudo[16:-32], crudo[-32:]
+        ke, km = _claves_cifrado()
+        if not hmac.compare_digest(etiqueta, hmac.new(km, nonce + cifrado, hashlib.sha256).digest()):
+            raise ValueError
+        return bytes(a ^ b for a, b in zip(cifrado, _flujo(ke, nonce, len(cifrado)))).decode("utf-8")
+    except (ValueError, TypeError, UnicodeDecodeError):
         raise ErrorCorreo("No se pudo leer la contrase&ntilde;a de aplicaci&oacute;n guardada "
                           "(&iquest;cambi&oacute; MAILMII_SECRETO?). Reg&iacute;strate de nuevo con tu Gmail.")
 
@@ -612,7 +658,7 @@ def diagnostico():
     import sys
     esc = _ui["esc"]
     def estado(nombre, minimo=1):
-        v = os.environ.get(nombre, "").strip()
+        v = cfg(nombre)
         if not v:
             return "NO llega (vac&iacute;a o no existe)"
         return "llega (%d caracteres)%s" % (len(v), "" if len(v) >= minimo else " &mdash; muy corta")
@@ -621,7 +667,7 @@ def diagnostico():
                                                           " &mdash; debe empezar con https://")),
              ("SUPABASE_KEY", estado("SUPABASE_KEY")),
              ("MAILMII_SECRETO", estado("MAILMII_SECRETO", 16)),
-             ("cryptography", "instalado" if Fernet else "NO se pudo cargar: " + esc(_error_cripto or "?")),
+             ("Archivo mailmii.env", "encontrado" if _archivo_cfg() else "no existe (es opcional)"),
              ("Python del sitio", esc(sys.version.split()[0]) + " &middot; " + esc(sys.executable)),
              ("Carpeta del programa", esc(os.path.dirname(os.path.abspath(__file__))))]
     return ('<div class="titulo-seccion">Diagn&oacute;stico (lo que ve el servidor)</div>' +

@@ -31,13 +31,12 @@
                          aplicacion; si cambia, todos deben registrarse de nuevo)
         ZONA_HORARIA     -6 (opcional)
         NOTICIAS_PAIS    MX (opcional: edicion inicial de noticias)
-   Necesita el paquete "cryptography" (pip install -r requirements.txt).
 
   SEGURIDAD
    - La Wii no puede usar HTTPS: contrasenas y codigos viajan sin cifrar entre la
      Wii y el servidor. Recomienda no reutilizar contrasenas. Si tu hosting da HTTPS,
      registrate desde un celular o PC (https://...) y en la Wii solo "entra con codigo".
-   - Las claves de aplicacion se guardan CIFRADAS (Fernet) y las contrasenas MailMii
+   - Las claves de aplicacion se guardan CIFRADAS (HMAC-SHA256) y las contrasenas MailMii
      con hash (scrypt). Nunca se usa la contrasena real de Google.
    - Limites: 10 intentos fallidos por IP y 6 por codigo (bloqueo 15 min), 6 registros por hora por IP.
    - Puedes borrar tu cuenta en Cuentas > "Borrar mi cuenta MailMii".

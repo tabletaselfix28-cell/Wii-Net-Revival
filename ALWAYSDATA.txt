@@ -12,7 +12,7 @@
       ssh TUCUENTA@ssh-TUCUENTA.alwaysdata.net
    y pega estos comandos:
       git clone https://github.com/tabletaselfix28-cell/Wii-FlashCade.git wiiflashcade
-      python3 -m pip install --user -r requirements.txt
+      python3 -m pip install --user pillow
    (Si servidor.py quedó dentro de una carpeta del repo, entra a ella en el paso 4.)
 
 4) Crea el sitio:  Panel > Web > Sitios > Agregar un sitio
