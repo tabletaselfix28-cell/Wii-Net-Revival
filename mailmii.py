@@ -37,9 +37,11 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
+_error_cripto = ""
 try:
     from cryptography.fernet import Fernet, InvalidToken
-except ImportError:                     # se avisa en la página de configuración
+except Exception as _e:                 # se avisa en la página de configuración
+    _error_cripto = "%s: %s" % (_e.__class__.__name__, _e)
     Fernet = None
     InvalidToken = Exception
 
@@ -605,6 +607,27 @@ def _inicio():
     return _ui["boton"]("b", "/", "&laquo; Inicio")
 
 
+def diagnostico():
+    """Qué ve el servidor (sin mostrar nunca los valores secretos)."""
+    import sys
+    esc = _ui["esc"]
+    def estado(nombre, minimo=1):
+        v = os.environ.get(nombre, "").strip()
+        if not v:
+            return "NO llega (vac&iacute;a o no existe)"
+        return "llega (%d caracteres)%s" % (len(v), "" if len(v) >= minimo else " &mdash; muy corta")
+    url = sb_url()
+    filas = [("SUPABASE_URL", estado("SUPABASE_URL") + ("" if not url or url.startswith("https://") else
+                                                          " &mdash; debe empezar con https://")),
+             ("SUPABASE_KEY", estado("SUPABASE_KEY")),
+             ("MAILMII_SECRETO", estado("MAILMII_SECRETO", 16)),
+             ("cryptography", "instalado" if Fernet else "NO se pudo cargar: " + esc(_error_cripto or "?")),
+             ("Python del sitio", esc(sys.version.split()[0]) + " &middot; " + esc(sys.executable)),
+             ("Carpeta del programa", esc(os.path.dirname(os.path.abspath(__file__))))]
+    return ('<div class="titulo-seccion">Diagn&oacute;stico (lo que ve el servidor)</div>' +
+            "".join('<div class="consejo"><b>%s:</b> %s</div>' % f for f in filas))
+
+
 def pagina_sin_configurar():
     pasos = ["Crea un proyecto gratis en <b>supabase.com</b> y ejecuta el SQL del archivo "
              "<b>SUPABASE.txt</b> en el <i>SQL Editor</i>.",
@@ -612,6 +635,7 @@ def pagina_sin_configurar():
              "Reinicia el servidor y vuelve a esta p&aacute;gina."]
     c = '<div class="bienvenida">MailMii a&uacute;n no est&aacute; configurado</div>'
     c += "".join('<div class="consejo"><b>%d.</b> %s</div>' % (i + 1, t) for i, t in enumerate(pasos))
+    c += diagnostico()
     return _pagina("Configurar", c, izq=_inicio())
 
 
