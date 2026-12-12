@@ -1,0 +1,126 @@
+=====================================================
+  WII REVIVAL - portal para la Wii, con Wii FlashCade incluido
+=====================================================
+  /                 Portal Wii Revival
+  /buscar?q=...     Wii Busca: nuestro buscador (usa solo FrogFind como motor)
+  /leer?a=URL       Abre cualquier resultado simplificado, en nuestro estilo
+  /noticias         Wii Noticias: noticias de 68k.news con nuestro estilo
+                    (edicion por pais, por defecto Mexico; boton "Pais")
+  /mailmii          MailMii: correo Gmail para varias personas
+  /mailmiisetup     Configuracion de MailMii (guia + crear cuenta; abre en Wii, celular y PC)
+  /mailmii/registro Crear cuenta MailMii (te da un codigo de 4 digitos)
+  /mailmii/cuentas  Cambiar de cuenta / entrar con codigo / quitar
+  /flashcade/       Wii FlashCade
+  /compatibilidad   Consejos para el Canal Internet
+  /salud            Estado en JSON
+
+  COMO FUNCIONA MAILMII
+   - Cada persona se registra en /mailmii/registro con su nombre, su Gmail, una
+     "contrasena de aplicacion" de Google (16 letras) y una contrasena MailMii.
+   - El servidor comprueba el Gmail, asigna un codigo de 4 digitos al azar que
+     nadie mas usa y guarda la cuenta en Supabase.
+   - En cada Wii se guardan hasta 6 cuentas. Para cambiar: MailMii > Cuentas >
+     "Usar". Para agregar otra cuenta: codigo + contrasena MailMii.
+   - "Guardar en esta Wii" desmarcado = la cuenta dura solo hasta cerrar el navegador.
+   - Si olvidas tu contrasena: registrate otra vez con el mismo Gmail (mismo codigo).
+
+  CONFIGURACION (una sola vez): ver SUPABASE.txt. Variables de entorno:
+        SUPABASE_URL     https://xxxx.supabase.co
+        SUPABASE_KEY     clave secreta (service_role / sb_secret_...) - SOLO en el servidor
+        MAILMII_SECRETO  frase larga al azar. NO la cambies despues (cifra las claves de
+                         aplicacion; si cambia, todos deben registrarse de nuevo)
+        ZONA_HORARIA     -6 (opcional)
+        NOTICIAS_PAIS    MX (opcional: edicion inicial de noticias)
+   Necesita el paquete "cryptography" (pip install -r requirements.txt).
+
+  SEGURIDAD
+   - La Wii no puede usar HTTPS: contrasenas y codigos viajan sin cifrar entre la
+     Wii y el servidor. Recomienda no reutilizar contrasenas. Si tu hosting da HTTPS,
+     registrate desde un celular o PC (https://...) y en la Wii solo "entra con codigo".
+   - Las claves de aplicacion se guardan CIFRADAS (Fernet) y las contrasenas MailMii
+     con hash (scrypt). Nunca se usa la contrasena real de Google.
+   - Limites: 10 intentos fallidos por IP y 6 por codigo (bloqueo 15 min), 6 registros por hora por IP.
+   - Puedes borrar tu cuenta en Cuentas > "Borrar mi cuenta MailMii".
+
+
+  Todo corre en un solo programa (main.py -> servidor.py), sin Flask ni
+  dependencias raras: solo Python 3 y, opcional, Pillow.
+  Para usar solo FlashCade en "/" (sin portal): variable de entorno PORTAL=0.
+
+=====================================================
+  WII FLASHCADE - Tienda de juegos Flash para la Wii
+  Catálogo: Internet Archive (softwarelibrary_flash_games)
+=====================================================
+
+CÓMO FUNCIONA
+  El servidor descarga la lista de juegos de la colección de Internet Archive
+  y la muestra con un estilo de tienda de la Wii (blanco y azul claro, botones
+  redondeados). La página no usa JavaScript, así que el Opera de la Wii la abre
+  sin problemas.
+  La Wii nunca se conecta directo a archive.org: el servidor baja las miniaturas
+  y los .swf y se los pasa. Así no hay redirecciones ni archivos pesados de
+  más (las miniaturas se reducen si está instalado Pillow).
+
+COMPATIBILIDAD CON LA WII
+  El Flash de la Wii solo llega hasta Flash 8 (ActionScript 2). Muchos juegos
+  de la colección son más nuevos (AS3) y no van a funcionar.
+  - El servidor revisa poco a poco cada juego (empieza por los más populares)
+    y lee la versión de Flash con solo los primeros bytes del archivo.
+  - "Solo Wii: Sí" (botón en la lista, activado por defecto) muestra solo
+    juegos que la Wii puede correr Y que no necesitan mucha memoria:
+      * Flash 8 o anterior
+      * SWF de 4 MB o menos (LIGERO_MB en servidor.py)
+      * escenario de 1024 px o menos (PANTALLA_MAX)
+    Los juegos aún no revisados se filtran por el peso que reporta archive.org.
+  - Los compatibles salen con "Wii OK"; los que no, con "Flash 9/10/...".
+  - La página /estado muestra cuántos lleva revisados.
+  Revisar toda la colección tarda varias horas (va despacio a propósito para
+  no saturar archive.org). El avance se guarda en la carpeta cache/.
+
+EN RENDER
+  Language: Python 3   Build: pip install -r requirements.txt
+  Start: python servidor.py   Instance type: Free
+
+EN REPLIT
+  1. Crea un Repl de Python y sube TODO el contenido de esta carpeta
+     (incluido el archivo oculto .replit).
+  2. Pulsa Run. La primera vez tarda unos segundos en bajar el catálogo.
+  3. Para dejarlo publicado usa Deploy. Lo mejor es "Reserved VM": así el
+     servidor sigue prendido y no pierde lo que ya revisó. Con "Autoscale" se
+     apaga cuando nadie entra y empieza a revisar desde cero.
+
+EN TU PC (RECOMENDADO: gratis, sin registro y por HTTP, que es lo que abre la Wii)
+  1. Instala Python 3 (en Windows marca "Add Python to PATH").
+  2. Doble clic en iniciar.bat
+  3. Escribe en la Wii la dirección que aparece (http://192.168.x.x:8080).
+  Para que arranque solo y oculto cada vez que prendes la PC:
+     clic derecho en windows\instalar_en_windows.bat > Ejecutar como administrador
+  (abre el Firewall y lo agrega al inicio). Para quitarlo: windows\quitar_de_windows.bat
+  Los mensajes del servidor quedan en cache\servidor.log.
+  Consejo: en tu módem/router asigna una IP fija a la PC para que la
+  dirección de la Wii no cambie.
+
+PERSONALIZAR (al inicio de servidor.py)
+  SOLO_WII        True = solo la Wii puede abrir la página.
+  POR_PAGINA      juegos por página (de 2 en 2).
+  ESCANEO_FONDO   False = no revisar en segundo plano (solo al abrir un juego).
+  CACHE_SWF_MB    espacio máximo para guardar juegos descargados.
+  MAX_SWF_MB      tamaño máximo de un juego.
+  LIGERO_MB       límite de "juego ligero" para el filtro Solo Wii (4 MB).
+
+  Las imágenes del diseño están en estatico/. Para cambiar colores o tamaños
+  edita herramientas/generar_imagenes.py y ejecútalo (necesita Pillow).
+
+MÚSICA DE FONDO (solo en el inicio)
+  estatico/musica.swf trae un tema original en bucle, estilo bossa tranquila.
+  El botón "Música: Sí/No" del inicio la apaga o la prende (se recuerda).
+  Para usar otra canción tuya (un MP3 que tengas derecho a usar):
+      python herramientas/mp3_a_swf.py mi_cancion.mp3
+  Eso reemplaza estatico/musica.swf. Para la Wii conviene mono, 22050 Hz,
+  64 kbps y menos de 1 MB:
+      ffmpeg -i original.mp3 -ac 1 -ar 22050 -b:a 64k mi_cancion.mp3
+  También va incluido musica_original.mp3 por si lo quieres en otro lado.
+
+CRÉDITOS
+  Los juegos y sus datos son de Internet Archive y de sus autores originales.
+  Este proyecto es para uso personal.

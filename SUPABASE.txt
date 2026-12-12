@@ -1,0 +1,34 @@
+=====================================================
+  SUPABASE PARA MAILMII (gratis, sin tarjeta)
+=====================================================
+1) Crea una cuenta en supabase.com y un proyecto nuevo (plan Free).
+   Guarda la contrasena de base de datos, aunque aqui no se usa.
+
+2) Panel > SQL Editor > New query > pega esto y pulsa Run:
+
+create table if not exists public.mailmii_cuentas (
+  codigo            char(4) primary key check (codigo ~ '^[0-9]{4}$'),
+  nombre            text not null,
+  gmail             text not null unique,
+  clave_app_cifrada text not null,
+  clave_hash        text not null,
+  creada            timestamptz not null default now(),
+  ultimo_acceso     timestamptz
+);
+alter table public.mailmii_cuentas enable row level security;
+-- Sin politicas: nadie puede leer la tabla desde fuera. Solo tu servidor, con la clave secreta.
+
+3) Panel > Project Settings > API (o "API Keys"):
+   - Project URL            -> variable SUPABASE_URL
+   - Secret key (sb_secret_...) o service_role -> variable SUPABASE_KEY
+   NUNCA uses la clave "anon/publishable" ni publiques la secreta en GitHub:
+   solo va como variable de entorno del hosting.
+
+4) Pon tambien MAILMII_SECRETO (frase larga al azar, 32+ caracteres). Guardala:
+   si se pierde o cambia, las cuentas guardadas ya no podran enviar/leer correo
+   hasta que cada persona se registre de nuevo con su Gmail.
+
+5) Reinicia el servidor y abre /mailmii/registro en la Wii.
+
+Nota: el plan gratis de Supabase pausa proyectos sin uso durante 1 semana;
+si MailMii dice que no se pudo conectar, reanuda el proyecto desde su panel.
