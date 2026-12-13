@@ -18,19 +18,20 @@
    - Cada persona se registra en /mailmii/registro con su nombre, su Gmail, una
      "contrasena de aplicacion" de Google (16 letras) y una contrasena MailMii.
    - El servidor comprueba el Gmail, asigna un codigo de 4 digitos al azar que
-     nadie mas usa y guarda la cuenta en Supabase.
+     nadie mas usa y guarda la cuenta en la base de datos.
    - En cada Wii se guardan hasta 6 cuentas. Para cambiar: MailMii > Cuentas >
      "Usar". Para agregar otra cuenta: codigo + contrasena MailMii.
    - "Guardar en esta Wii" desmarcado = la cuenta dura solo hasta cerrar el navegador.
    - Si olvidas tu contrasena: registrate otra vez con el mismo Gmail (mismo codigo).
 
-  CONFIGURACION (una sola vez): ver SUPABASE.txt. Variables de entorno:
-        SUPABASE_URL     https://xxxx.supabase.co
-        SUPABASE_KEY     clave secreta (service_role / sb_secret_...) - SOLO en el servidor
-        MAILMII_SECRETO  frase larga al azar. NO la cambies despues (cifra las claves de
-                         aplicacion; si cambia, todos deben registrarse de nuevo)
+  CONFIGURACION (una sola vez): ver BASE_DE_DATOS.txt
+        MAILMII_SECRETO  obligatoria. Frase larga al azar (16+ caracteres). NO la cambies despues
+                         (cifra las claves de aplicacion; si cambia, todos deben registrarse de nuevo)
+        MYSQL_HOST/MYSQL_USER/MYSQL_CLAVE/MYSQL_BD   opcionales: MySQL de alwaysdata.
+                         Sin ellas, las cuentas se guardan en cache/mailmii.db (SQLite).
         ZONA_HORARIA     -6 (opcional)
-        NOTICIAS_PAIS    MX (opcional: edicion inicial de noticias)
+   Las variables van en el panel del sitio o en el archivo mailmii.env (junto a main.py).
+   Si algo falla: /mailmii/diagnostico
 
   SEGURIDAD
    - La Wii no puede usar HTTPS: contrasenas y codigos viajan sin cifrar entre la

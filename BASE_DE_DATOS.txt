@@ -1,0 +1,53 @@
+=====================================================
+  BASE DE DATOS DE MAILMII (gratis, dentro de alwaysdata)
+=====================================================
+MailMii guarda las cuentas en una base de datos. Ya no usa Supabase.
+Tienes DOS opciones. La A no requiere configurar nada.
+
+-----------------------------------------------------
+OPCION A (la mas facil): archivo SQLite  <- funciona por defecto
+-----------------------------------------------------
+No hay que crear nada. MailMii crea solo el archivo cache/mailmii.db.
+Solo necesitas una variable (o una linea en mailmii.env):
+
+    MAILMII_SECRETO=una frase larga al azar (minimo 16 caracteres)
+
+No la cambies despues: cifra las claves de aplicacion de Gmail.
+
+-----------------------------------------------------
+OPCION B: MySQL de alwaysdata
+-----------------------------------------------------
+1) Panel de alwaysdata > Bases de datos > MySQL > "Anadir una base de datos".
+   Nombre de ejemplo: mailmii  (alwaysdata le pone tu cuenta de prefijo,
+   por ejemplo wiinetrevival_mailmii).
+2) En la misma seccion crea un usuario de base de datos con contrasena y
+   dale permiso sobre esa base (todos los privilegios).
+3) Apunta estos datos (el panel muestra el servidor, normalmente
+   mysql-TUCUENTA.alwaysdata.net):
+
+    MYSQL_HOST=mysql-TUCUENTA.alwaysdata.net
+    MYSQL_USER=el usuario del paso 2
+    MYSQL_CLAVE=su contrasena
+    MYSQL_BD=TUCUENTA_mailmii
+    MAILMII_SECRETO=una frase larga al azar
+
+4) Instala el conector (por SSH, una sola vez):
+    python3 -m pip install --user pymysql
+
+La tabla se crea sola la primera vez que alguien abre MailMii.
+
+-----------------------------------------------------
+DONDE PONER LAS VARIABLES
+-----------------------------------------------------
+ * Panel > Web > Sitios > tu sitio > Variables de entorno (una por linea,
+   sin comillas), y reinicia el sitio; o bien
+ * un archivo llamado mailmii.env junto a main.py con las mismas lineas
+   (hay un modelo en mailmii.env.ejemplo). No se sube a GitHub.
+
+-----------------------------------------------------
+SI ALGO FALLA
+-----------------------------------------------------
+Abre  /mailmii/diagnostico  : dice que variables llegan, que base de datos
+usa y si la prueba de conexion funciona (nunca muestra contrasenas).
+
+NOTA: si usas la Opcion A, haz copia de cache/mailmii.db de vez en cuando.

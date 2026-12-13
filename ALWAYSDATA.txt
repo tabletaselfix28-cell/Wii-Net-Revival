@@ -12,7 +12,7 @@
       ssh TUCUENTA@ssh-TUCUENTA.alwaysdata.net
    y pega estos comandos:
       git clone https://github.com/tabletaselfix28-cell/Wii-FlashCade.git wiiflashcade
-      python3 -m pip install --user pillow
+      python3 -m pip install --user pillow pymysql
    (Si servidor.py quedó dentro de una carpeta del repo, entra a ella en el paso 4.)
 
 4) Crea el sitio:  Panel > Web > Sitios > Agregar un sitio
@@ -21,9 +21,9 @@
       Comando:            python3 main.py
       Directorio de trabajo:  /home/TUCUENTA/wiiflashcade
       Variables de entorno:   CACHE_SWF_MB=50
-                              SUPABASE_URL=https://xxxx.supabase.co
-                              SUPABASE_KEY=tu clave secreta (ver SUPABASE.txt)
                               MAILMII_SECRETO=una frase larga al azar (no la cambies)
+                              (opcional, MySQL: MYSQL_HOST, MYSQL_USER, MYSQL_CLAVE, MYSQL_BD;
+                               ver BASE_DE_DATOS.txt)
                               ZONA_HORARIA=-6
    En la pestaña SSL deja DESACTIVADO "Forzar HTTPS"
    (así la Wii puede entrar por http://).

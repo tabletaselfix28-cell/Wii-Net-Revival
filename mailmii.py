@@ -4,14 +4,14 @@ MailMii - el correo de Wii Revival, para varias personas.
 
 Cada persona registra su cuenta MailMii (nombre + su Gmail + una contraseña de
 aplicación de Google + una contraseña MailMii). Al registrarse recibe un código
-de 4 dígitos al azar que nadie más usa. Las cuentas se guardan en Supabase.
+de 4 dígitos al azar que nadie más usa. Las cuentas se guardan en la base de datos (MySQL de alwaysdata o SQLite, ver bd.py).
 
 En cada Wii se pueden guardar varias cuentas y cambiar entre ellas; para
 agregar una cuenta nueva a una Wii se piden su código y su contraseña MailMii.
 
 Variables de entorno del servidor:
-    SUPABASE_URL      https://xxxx.supabase.co
-    SUPABASE_KEY      clave secreta del proyecto (service_role o sb_secret_...). Solo en el servidor.
+    MYSQL_HOST / MYSQL_USER / MYSQL_CLAVE / MYSQL_BD   MySQL de alwaysdata (opcional; sin esto
+                      se usa un archivo SQLite en cache/). Ver BASE_DE_DATOS.txt.
     MAILMII_SECRETO   frase larga y aleatoria. Cifra las contraseñas de aplicación y firma las
                       cookies. ¡No la cambies después! Si la cambias, todos tendrán que registrarse de nuevo.
     MAILMII_TABLA     (opcional) nombre de la tabla, por defecto mailmii_cuentas
@@ -37,6 +37,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
+import bd
+
 IMAP_HOST, SMTP_HOST = "imap.gmail.com", "smtp.gmail.com"
 POR_PAGINA = 8
 MAX_CUENTAS_WII = 6
@@ -54,6 +56,7 @@ _carpetas_cache = {}    # gmail -> {recibidos, enviados, papelera}
 
 def configurar(pagina, boton, esc, recortar, carpeta_cache):
     _ui.update(pagina=pagina, boton=boton, esc=esc, recortar=recortar, cache=carpeta_cache)
+    bd.configurar(cfg, carpeta_cache)
 
 
 _cfg_archivo = {}
@@ -92,29 +95,12 @@ def cfg(nombre, defecto=""):
     return v or defecto
 
 
-def sb_url():
-    return cfg("SUPABASE_URL").rstrip("/")
-
-
-def sb_clave():
-    return cfg("SUPABASE_KEY")
-
-
-def tabla():
-    t = cfg("MAILMII_TABLA", "mailmii_cuentas")
-    return t if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", t) else "mailmii_cuentas"
-
-
 def secreto_base():
     return cfg("MAILMII_SECRETO")
 
 
 def faltantes():
-    f = []
-    if not sb_url():
-        f.append("SUPABASE_URL")
-    if not sb_clave():
-        f.append("SUPABASE_KEY")
+    f = list(bd.faltantes())
     if len(secreto_base()) < 16:
         f.append("MAILMII_SECRETO (m&iacute;nimo 16 caracteres)")
     return f
@@ -236,38 +222,7 @@ def puede_registrar(ip, maximo=6, ventana=3600):
         return True
 
 
-# ----------------------------- Supabase (REST, sin SDK) -----------------------------
-def _sb(metodo, consulta, cuerpo=None, prefer=None):
-    url = "%s/rest/v1/%s%s" % (sb_url(), tabla(), consulta)
-    cab = {"apikey": sb_clave(), "Content-Type": "application/json", "Accept": "application/json"}
-    if sb_clave().startswith("eyJ"):               # claves antiguas (JWT) también van en Authorization
-        cab["Authorization"] = "Bearer " + sb_clave()
-    if prefer:
-        cab["Prefer"] = prefer
-    datos = json.dumps(cuerpo).encode("utf-8") if cuerpo is not None else None
-    req = urllib.request.Request(url, data=datos, headers=cab, method=metodo)
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            texto = r.read().decode("utf-8") or "null"
-            return r.status, json.loads(texto)
-    except urllib.error.HTTPError as e:
-        try:
-            info = json.loads(e.read().decode("utf-8") or "{}")
-        except ValueError:
-            info = {}
-        if e.code in (401, 403):
-            raise ErrorCorreo("Supabase rechaz&oacute; la clave del servidor (revisa SUPABASE_KEY).")
-        if e.code == 404:
-            raise ErrorCorreo("No existe la tabla <b>%s</b> en Supabase. Ejecuta el SQL de SUPABASE.txt." % tabla())
-        return e.code, info
-    except (OSError, ValueError) as e:
-        raise ErrorCorreo("No se pudo conectar con la base de datos (%s)." % e.__class__.__name__)
-
-
-def _q(v):
-    return urllib.parse.quote(str(v), safe="")
-
-
+# ----------------------------- cuentas (base de datos: bd.py) -----------------------------
 def obtener_cuenta(codigo, fresca=False):
     if not re.match(r"^\d{4}$", codigo or ""):
         return None
@@ -277,8 +232,7 @@ def obtener_cuenta(codigo, fresca=False):
             v = _cuentas_cache.get(codigo)
             if v and v[0] > ahora:
                 return v[1]
-    st, datos = _sb("GET", "?codigo=eq.%s&select=*" % codigo)
-    fila = datos[0] if st == 200 and isinstance(datos, list) and datos else None
+    fila = bd.obtener(codigo)
     with _lock:
         _cuentas_cache[codigo] = (ahora + 60, fila)
     return fila
@@ -294,8 +248,7 @@ def obtener_varias(codigos):
             if not v or v[0] <= ahora:
                 faltan.append(c)
     if faltan:
-        st, datos = _sb("GET", "?codigo=in.(%s)&select=*" % ",".join(faltan))
-        encontradas = {f["codigo"]: f for f in datos} if st == 200 and isinstance(datos, list) else {}
+        encontradas = bd.varias(faltan)
         with _lock:
             for c in faltan:
                 _cuentas_cache[c] = (ahora + 60, encontradas.get(c))
@@ -309,61 +262,47 @@ def olvidar_cache(codigo):
 
 
 def cuenta_por_gmail(gmail):
-    st, datos = _sb("GET", "?gmail=eq.%s&select=*" % _q(gmail))
-    return datos[0] if st == 200 and isinstance(datos, list) and datos else None
+    return bd.por_gmail(gmail)
 
 
 def codigos_usados():
-    usados, desde = set(), 0
-    while True:                                  # Supabase entrega como máximo 1000 filas por consulta
-        st, datos = _sb("GET", "?select=codigo&order=codigo&limit=1000&offset=%d" % desde)
-        if st != 200 or not isinstance(datos, list):
-            raise ErrorCorreo("No se pudieron revisar los c&oacute;digos en uso.")
-        usados.update(f["codigo"] for f in datos)
-        if len(datos) < 1000:
-            return usados
-        desde += 1000
+    return bd.codigos_usados()
 
 
 def crear_cuenta(nombre, gmail, clave_app, clave):
     fila = {"nombre": nombre, "gmail": gmail, "clave_app_cifrada": cifrar(clave_app),
-            "clave_hash": hash_clave(clave)}
+            "clave_hash": hash_clave(clave), "creada": datetime.now(timezone.utc).isoformat(), "ultimo_acceso": None}
     for _ in range(8):
         libres = sorted(set("%04d" % i for i in range(10000)) - codigos_usados())
         if not libres:
             raise ErrorCorreo("Ya no quedan c&oacute;digos libres en MailMii.")
         fila["codigo"] = secrets.choice(libres)
-        st, datos = _sb("POST", "", fila, prefer="return=representation")
-        if st in (200, 201) and isinstance(datos, list) and datos:
-            olvidar_cache(fila["codigo"])
-            return datos[0]
-        if st == 409:
-            if "gmail" in json.dumps(datos).lower():
+        try:
+            creada = bd.insertar(fila)
+        except bd.Duplicado as d:
+            if d.campo == "gmail":
                 raise ErrorCorreo("Ese Gmail ya tiene cuenta MailMii.")
             continue                             # otra persona tomó ese código justo ahora: probar otro
-        raise ErrorCorreo("Supabase no guard&oacute; la cuenta (error %d)." % st)
+        olvidar_cache(fila["codigo"])
+        return creada
     raise ErrorCorreo("No se pudo asignar un c&oacute;digo. Int&eacute;ntalo otra vez.")
 
 
 def actualizar_cuenta(codigo, campos):
-    st, datos = _sb("PATCH", "?codigo=eq.%s" % codigo, campos, prefer="return=representation")
+    fila = bd.actualizar(codigo, campos)
     olvidar_cache(codigo)
-    if st not in (200, 204):
-        raise ErrorCorreo("No se pudo actualizar la cuenta (error %d)." % st)
-    return datos[0] if isinstance(datos, list) and datos else None
+    return fila
 
 
 def borrar_cuenta(codigo):
-    st, _ = _sb("DELETE", "?codigo=eq.%s" % codigo)
+    bd.borrar(codigo)
     olvidar_cache(codigo)
-    if st not in (200, 204):
-        raise ErrorCorreo("No se pudo borrar la cuenta (error %d)." % st)
 
 
 def marcar_acceso(codigo):
     def tarea():
         try:
-            _sb("PATCH", "?codigo=eq.%s" % codigo, {"ultimo_acceso": datetime.now(timezone.utc).isoformat()})
+            bd.actualizar(codigo, {"ultimo_acceso": datetime.now(timezone.utc).isoformat()})
         except Exception:
             pass
     threading.Thread(target=tarea, daemon=True).start()
@@ -654,30 +593,32 @@ def _inicio():
 
 
 def diagnostico():
-    """Qué ve el servidor (sin mostrar nunca los valores secretos)."""
+    """Qué ve el servidor (sin mostrar nunca contraseñas ni claves)."""
     import sys
     esc = _ui["esc"]
+
     def estado(nombre, minimo=1):
         v = cfg(nombre)
         if not v:
             return "NO llega (vac&iacute;a o no existe)"
         return "llega (%d caracteres)%s" % (len(v), "" if len(v) >= minimo else " &mdash; muy corta")
-    url = sb_url()
-    filas = [("SUPABASE_URL", estado("SUPABASE_URL") + ("" if not url or url.startswith("https://") else
-                                                          " &mdash; debe empezar con https://")),
-             ("SUPABASE_KEY", estado("SUPABASE_KEY")),
-             ("MAILMII_SECRETO", estado("MAILMII_SECRETO", 16)),
-             ("Archivo mailmii.env", "encontrado" if _archivo_cfg() else "no existe (es opcional)"),
-             ("Python del sitio", esc(sys.version.split()[0]) + " &middot; " + esc(sys.executable)),
-             ("Carpeta del programa", esc(os.path.dirname(os.path.abspath(__file__))))]
+    filas = [("MAILMII_SECRETO", estado("MAILMII_SECRETO", 16)),
+             ("Base de datos", esc(bd.descripcion()))]
+    if bd.usa_mysql():
+        filas += [("MYSQL_USER", estado("MYSQL_USER")), ("MYSQL_CLAVE", estado("MYSQL_CLAVE")),
+                  ("MYSQL_BD", esc(cfg("MYSQL_BD")) or "NO llega")]
+    ok, texto = bd.probar() if not bd.faltantes() else (False, "falta configurar: " + ", ".join(bd.faltantes()))
+    filas += [("Prueba de la base de datos", ("&#10003; " if ok else "&#10007; ") + (texto if not ok else esc(texto))),
+              ("Archivo mailmii.env", "encontrado" if _archivo_cfg() else "no existe (es opcional)"),
+              ("Python del sitio", esc(sys.version.split()[0]) + " &middot; " + esc(sys.executable)),
+              ("Carpeta del programa", esc(os.path.dirname(os.path.abspath(__file__))))]
     return ('<div class="titulo-seccion">Diagn&oacute;stico (lo que ve el servidor)</div>' +
             "".join('<div class="consejo"><b>%s:</b> %s</div>' % f for f in filas))
 
 
 def pagina_sin_configurar():
-    pasos = ["Crea un proyecto gratis en <b>supabase.com</b> y ejecuta el SQL del archivo "
-             "<b>SUPABASE.txt</b> en el <i>SQL Editor</i>.",
-             "En tu hosting agrega las variables que faltan: <b>%s</b>." % ", ".join(faltantes()),
+    pasos = ["Agrega lo que falta en tu hosting o en el archivo <b>mailmii.env</b>: <b>%s</b>." % ", ".join(faltantes()),
+             "Los pasos est&aacute;n en el archivo <b>BASE_DE_DATOS.txt</b>.",
              "Reinicia el servidor y vuelve a esta p&aacute;gina."]
     c = '<div class="bienvenida">MailMii a&uacute;n no est&aacute; configurado</div>'
     c += "".join('<div class="consejo"><b>%d.</b> %s</div>' % (i + 1, t) for i, t in enumerate(pasos))
@@ -924,6 +865,8 @@ def manejar(h, metodo, ruta, p, ck, form):
         return _redir(h, "/mailmii")
     if ruta == "/mailmiisetup/":
         return _redir(h, "/mailmiisetup")
+    if ruta == "/mailmii/diagnostico":
+        return h.html(_pagina("Diagn&oacute;stico", diagnostico(), izq=_inicio()))
     if faltantes():
         return h.html(pagina_sin_configurar())
     wii = Wii(ck)
@@ -1052,9 +995,12 @@ def manejar(h, metodo, ruta, p, ck, form):
             return _html(h, wii, _pagina("Cuenta borrada", '<div class="vacio">Tu cuenta MailMii fue borrada.</div>',
                                          izq=_inicio(), der=_ui["boton"]("b", "/mailmii/cuentas", "Cuentas")))
         return h.no_encontrado()
-    except ErrorCorreo as e:
+    except (ErrorCorreo, bd.ErrorBD) as e:
         if ruta == "/mailmii/registro" and metodo == "POST":
             return h.html(pagina_registro(form, str(e)))
-        return _html(h, wii, pagina_error(str(e), "/mailmii/cuentas" if ruta == "/mailmii" else "/mailmii"))
+        msg = str(e)
+        if isinstance(e, bd.ErrorBD):
+            msg += ' <a href="/mailmii/diagnostico">Ver diagn&oacute;stico</a>'
+        return _html(h, wii, pagina_error(msg, "/mailmii/cuentas" if ruta == "/mailmii" else "/mailmii"))
     except imaplib.IMAP4.error as e:
         return h.html(pagina_error("Gmail respondi&oacute; con un error (%s)." % _ui["esc"](str(e)[:80])))
